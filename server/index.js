@@ -5474,9 +5474,9 @@ function serveIjStatic(request, response, pathname) {
 }
 
 function serveFaithStatic(request, response, pathname) {
-  // Serve the Faith PWA (iPhone) from the separate pwa-faith/dist folder.
+  // Serve the Faith PWA (iPhone) from the separate public/faith folder.
   // SPA fallback: any unknown /faith/* path returns index.html for client routing.
-  const FAITH_DIR = path.join(process.cwd(), "pwa-faith", "dist");
+  const FAITH_DIR = path.join(process.cwd(), "public", "faith");
   let rel = pathname === "/faith" || pathname === "/faith/" ? "/index.html" : pathname.slice("/faith".length);
   const safePath = path
     .normalize(decodeURIComponent(rel))
