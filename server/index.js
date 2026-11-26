@@ -5473,6 +5473,41 @@ function serveIjStatic(request, response, pathname) {
   fs.createReadStream(resolvedPath).pipe(response);
 }
 
+function serveFaithStatic(request, response, pathname) {
+  // Serve the Faith PWA (iPhone) from the separate pwa-faith/dist folder.
+  // SPA fallback: any unknown /faith/* path returns index.html for client routing.
+  const FAITH_DIR = path.join(process.cwd(), "pwa-faith", "dist");
+  let rel = pathname === "/faith" || pathname === "/faith/" ? "/index.html" : pathname.slice("/faith".length);
+  const safePath = path
+    .normalize(decodeURIComponent(rel))
+    .replace(/^(\.\.(\/|\\|$))+/, "");
+  let filePath = path.join(FAITH_DIR, safePath === "/" ? "/index.html" : safePath);
+  try {
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+      const subIndex = path.join(filePath, "index.html");
+      if (fs.existsSync(subIndex)) filePath = subIndex;
+    }
+  } catch (e) {}
+  const resolvedPath = (() => {
+    try {
+      return fs.existsSync(filePath) && fs.statSync(filePath).isFile() ? filePath : path.join(FAITH_DIR, "index.html");
+    } catch (e) { return path.join(FAITH_DIR, "index.html"); }
+  })();
+  const ext = path.extname(resolvedPath).toLowerCase();
+  const stat = fs.statSync(resolvedPath);
+  const MIME = { ".html": "text/html; charset=utf-8", ".js": "application/javascript", ".css": "text/css",
+    ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon",
+    ".woff2": "font/woff2", ".woff": "font/woff" };
+  response.writeHead(200, {
+    "content-type": MIME[ext] || "application/octet-stream",
+    "content-length": stat.size,
+    "cache-control": ext === ".html" ? "no-cache" : "public, max-age=86400, immutable",
+    "service-worker-allowed": "/faith/",
+  });
+  if (request.method === "HEAD") { response.end(); return; }
+  fs.createReadStream(resolvedPath).pipe(response);
+}
+
 function serveStatic(request, response, pathname) {
   // If the APK is not present on disk (Render deploy without LFS), redirect to GitHub Release
   const downloadRedirects = {
@@ -5650,6 +5685,11 @@ const server = http.createServer((request, response) => {
   // ── IJ PWA (iPhone) — served from the separate pwa-ij folder ──────────
   if (url.pathname === "/ij" || url.pathname === "/ij/" || url.pathname.startsWith("/ij/")) {
     return serveIjStatic(request, response, url.pathname);
+  }
+
+  // ── Faith PWA (iPhone) — served from the separate pwa-faith folder ──────────
+  if (url.pathname === "/faith" || url.pathname === "/faith/" || url.pathname.startsWith("/faith/")) {
+    return serveFaithStatic(request, response, url.pathname);
   }
 
   return serveStatic(request, response, url.pathname);

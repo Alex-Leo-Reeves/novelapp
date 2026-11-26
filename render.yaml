@@ -17,3 +17,11 @@ services:
         value: production
       - key: SPORTS_API_KEY
         value: 5af86754eced2be2e63ca6a7e5d1c7d8
+    # Static file rewrites for /faith/ sub-path (Faith PWA)
+    routes:
+      - type: rewrite
+        source: /faith
+        destination: /faith/index.html
+      - type: rewrite
+        source: /faith/*
+        destination: /faith/index.html
