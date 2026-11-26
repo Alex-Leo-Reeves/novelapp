@@ -1,13 +1,13 @@
-// Service Worker for "A gift for IJ ❤️" PWA.
+// Service Worker for "A gift for Faith ❤️" PWA.
 // Lightweight, fast runtime cache for static shell & assets.
-const CACHE_NAME = "ij-pwa-v3";
-const SHELL_URL = "/ij/index.html";
+const CACHE_NAME = "faith-pwa-v3";
+const SHELL_URL = "/faith/index.html";
 
 const PRECACHE_URLS = [
   SHELL_URL,
-  "/ij/manifest.json",
-  "/ij/favicon.svg",
-  "/ij/icon.svg"
+  "/faith/manifest.json",
+  "/faith/favicon.svg",
+  "/faith/icon.svg"
 ];
 
 self.addEventListener("install", (event) => {
@@ -40,7 +40,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // SPA Navigation fallback: always return the app shell for /ij/* routes
+  // SPA Navigation fallback: always return the app shell for /faith/* routes
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request).catch(() => caches.match(SHELL_URL))

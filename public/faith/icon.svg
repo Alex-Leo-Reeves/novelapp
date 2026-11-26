@@ -13,6 +13,6 @@
   <circle cx="256" cy="256" r="190" fill="#ffffff" opacity="0.18"/>
   <!-- Glowing Heart -->
   <path d="M256 410c-8 0-16-3-22-9-75-71-134-128-134-197 0-56 44-100 100-100 34 0 66 17 84 45 18-28 50-45 84-45 56 0 100 44 100 100 0 69-59 126-134 197-6 6-14 9-22 9z" fill="#ffffff" filter="url(#glow)"/>
-  <!-- IJ monogram inside heart -->
-  <text x="256" y="270" text-anchor="middle" font-family="'Outfit', -apple-system, sans-serif" font-weight="900" font-size="78" fill="#ff2d78" letter-spacing="4">IJ</text>
+  <!-- Faith monogram inside heart -->
+  <text x="256" y="270" text-anchor="middle" font-family="'Outfit', -apple-system, sans-serif" font-weight="900" font-size="78" fill="#ff2d78" letter-spacing="4">F</text>
 </svg>
