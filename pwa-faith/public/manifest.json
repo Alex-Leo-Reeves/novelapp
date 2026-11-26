@@ -1,0 +1,16 @@
+{
+  "name": "A gift for Faith ❤️",
+  "short_name": "Faith ❤️",
+  "start_url": "/faith/",
+  "scope": "/faith/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff5f8",
+  "theme_color": "#ff3385",
+  "description": "A bright pink iPhone-optimized PWA for novels, anime, and movies — a gift for Faith with love.",
+  "icons": [
+    { "src": "/faith/icon.svg", "sizes": "180x180", "type": "image/svg+xml", "purpose": "any maskable" },
+    { "src": "/faith/icon.svg", "sizes": "192x192", "type": "image/svg+xml" },
+    { "src": "/faith/icon.svg", "sizes": "512x512", "type": "image/svg+xml" }
+  ]
+}
