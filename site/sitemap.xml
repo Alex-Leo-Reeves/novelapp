@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Sitemap for NovaRead TV / NovelApp (https://novelapp1.onrender.com).
+
+  Only the public landing document is listed. /billing-return.html and
+  /tv-pair.html are one-time utility flows (payment return and TV pairing),
+  not search destinations, so they are deliberately absent.
+
+  Submit at: https://search.google.com/search-console -> Sitemaps
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://novelapp1.onrender.com/</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>
