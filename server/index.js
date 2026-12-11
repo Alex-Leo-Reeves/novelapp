@@ -435,13 +435,24 @@ const MIME_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
+    ".map": "application/json; charset=utf-8",
     ".onnx": "application/octet-stream",
     ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+    ".woff": "font/woff",
+    ".woff2": "font/woff2",
     ".apk": "application/vnd.android.package-archive",
     ".exe": "application/octet-stream",
     ".ipa": "application/octet-stream",
     ".msi": "application/octet-stream",
-    ".txt": "text/plain; charset=utf-8"
+    ".txt": "text/plain; charset=utf-8",
+    // Search engines are strict about sitemaps: a real XML type, not the
+    // octet-stream fallback.
+    ".xml": "application/xml; charset=utf-8"
 };
 
 const CONSUMET_ANIME_PROVIDERS = {
