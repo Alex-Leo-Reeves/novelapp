@@ -348,8 +348,15 @@ actual fun MaServerPlayerScreen(
                         phaseMessage = "Switching to Nebula..."
                         webViewRef?.loadUrl(fallback)
                     } else {
-                        hasError = true
-                        phaseMessage = "Stream not responding. Retry or pick another server."
+                        // Cross-origin iframe embeds (fastvid/Dailymotion, StreamEast,
+                        // ScoreBat, etc.) hide their <video> inside the iframe so
+                        // main-frame PROBE_PLAYING_JS cannot see it. Never slam an
+                        // error overlay over a live iframe player.
+                        val hasIframe = webViewRef?.let { evalJs(it, PROBE_IFRAME_JS).contains("\"1\"") } == true
+                        if (!hasIframe) {
+                            hasError = true
+                            phaseMessage = "Stream not responding. Retry or pick another server."
+                        }
                     }
                 } else {
                     // Already on Nebula and still nothing → actionable overlay,
@@ -650,6 +657,10 @@ actual fun MaServerPlayerScreen(
                         extraHeaders["Origin"] = "https://animexin.dev"
                     } else if (embedUrl.contains("ok.ru")) {
                         extraHeaders["Referer"] = "https://animexin.dev/"
+                    } else if (embedUrl.contains("fastvid") || embedUrl.contains("m2list") || embedUrl.contains("afiyukent")) {
+                        extraHeaders["Referer"] = "https://watchwrestling.ae/"
+                    } else if (embedUrl.contains("streamseast")) {
+                        extraHeaders["Referer"] = "https://streamseast.dad/"
                     }
 
                     if (extraHeaders.isNotEmpty()) {
@@ -977,11 +988,14 @@ private fun simulateCenterClick(view: WebView) {
  */
 private val EMBED_FLOW_HOST_TOKENS = listOf(
     "vidsrc", "vidlink", "autoembed", "2embed", "embed.su", "multiembed",
-    "nontongo", "smashystream", "dailymotion", "nxsha", "itsnitrox",
+    "nontongo", "smashystream", "dailymotion", "geo.dailymotion", "nxsha", "itsnitrox",
     "vsembed", "cloudorchestranova", "nextgencloudfabric", "animexin",
     "luciferdonghua", "donghuastream", "odysee", "ok.ru", "footybite",
-    "sportsurge", "scorebat", "watchwrestling", "vidcloud", "megacloud",
-    "mp4upload", "streamtape", "mixdrop", "challenges.cloudflare.com"
+    "sportsurge", "scorebat", "watchwrestling", "fastvid", "m2list", "afiyukent",
+    "streamseast", "streamed", "crackstreams", "sportshub", "embedsports", "ppv",
+    "dood", "vidmoly", "voe", "streamwish", "filelions",
+    "vidcloud", "megacloud", "mp4upload", "streamtape", "mixdrop",
+    "challenges.cloudflare.com"
 )
 
 /** Evaluate JS in the page and await its JSON-encoded result. */
@@ -999,6 +1013,10 @@ private const val PROBE_PLAYING_JS =
     "(function(){var vs=document.querySelectorAll('video');" +
         "for(var i=0;i<vs.length;i++){var v=vs[i];" +
         "if(!v.paused&&v.readyState>=2&&v.currentTime>0)return '1';}return '0';})()"
+
+/** "1" when the page contains an <iframe> player (cross-origin video). */
+private const val PROBE_IFRAME_JS =
+    "(function(){return document.querySelector('iframe')?'1':'0';})()"
 
 /**
  * Rebuild the Nebula (vidlink.pro) embed for the same TMDB id/type/episode an
@@ -1137,7 +1155,7 @@ private const val STABILIZATION_END_JS = """
 
         document.querySelectorAll('video').forEach(function(v) {
             v.muted = false;
-            try { boostMediaAudio(v); } catch(e) {}
+            try { v.volume = 1.0; } catch(e) {}
             var p = v.play();
             if (p) p.catch(function() {});
         });
@@ -1161,28 +1179,6 @@ private const val INLINE_VIDEO_JS = """
         window.prompt = function() { return null; };
         window.onbeforeunload = null;
     } catch(e) {}
-
-    function boostMediaAudio(v) {
-        if (!v || v.__gainBoosted) return;
-        try {
-            var AC = window.AudioContext || window.webkitAudioContext;
-            if (!AC) return;
-            if (!window.__novelAppAudioCtx) window.__novelAppAudioCtx = new AC();
-            var ctx = window.__novelAppAudioCtx;
-            var src = ctx.createMediaElementSource(v);
-            var gain = ctx.createGain();
-            gain.gain.value = 1.5; // +50% clean volume boost (no compressor/muffling)
-            src.connect(gain);
-            gain.connect(ctx.destination);
-            v.__gainBoosted = true;
-            if (ctx.state === 'suspended') {
-                var resume = function() { ctx.resume(); };
-                v.addEventListener('play', resume, { once: true });
-            }
-        } catch(e) {
-            try { v.volume = 1.0; } catch(_) {}
-        }
-    }
 
     function neutralizeOverlays() {
         try {
@@ -1208,7 +1204,10 @@ private const val INLINE_VIDEO_JS = """
                 v.setAttribute('webkit-playsinline', '');
                 v.setAttribute('x-webkit-airplay', 'allow');
                 v.setAttribute('autoplay', '');
-                boostMediaAudio(v);
+                if (!window.__STABILIZING) {
+                    v.muted = false;
+                    try { v.volume = 1.0; } catch(e) {}
+                }
             });
         } catch(e) {}
     }

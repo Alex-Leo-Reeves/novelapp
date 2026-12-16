@@ -91,7 +91,7 @@ fun YouScreen(
     onToggleFavorite: ((FavoriteNovel) -> Unit)? = null,
     onSwitchProfile: () -> Unit = {},
     // ── App Settings (persisted through AppSettingsStore) ────────────────
-    showServerSelectors: Boolean = false,
+    showServerSelectors: Boolean = true,
     onShowServerSelectorsChange: (Boolean) -> Unit = {},
     activeLanguage: AppLanguage = AppLanguage.SYSTEM,
     deviceLanguageName: String = "English",

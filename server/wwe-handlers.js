@@ -171,7 +171,7 @@ async function extractEmbedUrls(html, pageUrl) {
 
     // Parallel unwrap of wrapper links (e.g. afiyukent.one/play.php, fastvid.xyz)
     const unwrapTasks = candidates.slice(0, 12).map(async (candidate) => {
-        if (candidate.includes("play.php") || candidate.includes("afiyukent")) {
+        if (candidate.includes("play.php") || candidate.includes("afiyukent") || candidate.includes("fastvid.xyz")) {
             try {
                 const wrapperHtml = await fetchWweHtml(candidate, pageUrl);
                 if (wrapperHtml) {
@@ -184,9 +184,17 @@ async function extractEmbedUrls(html, pageUrl) {
                             resolvedEmbeds.push(s);
                         }
                     }
+                    // Also keep fastvid.xyz itself as a fallback after its inner iframe
+                    if (candidate.includes("fastvid.xyz")) {
+                        resolvedEmbeds.push(candidate.replace(/&amp;/g, "&"));
+                    }
                 }
-            } catch (_) {}
-        } else if (candidate.includes("fastvid.xyz") || isEmbedHost(candidate)) {
+            } catch (_) {
+                if (candidate.includes("fastvid.xyz")) {
+                    resolvedEmbeds.push(candidate.replace(/&amp;/g, "&"));
+                }
+            }
+        } else if (isEmbedHost(candidate)) {
             resolvedEmbeds.push(candidate.replace(/&amp;/g, "&"));
         }
     });

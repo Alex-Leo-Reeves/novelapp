@@ -40,6 +40,7 @@ fun TvEmbedPlayer(
     var hasError by remember { mutableStateOf(false) }
     var phaseMessage by remember { mutableStateOf("Loading player...") }
     var stabilizeAttempts by remember { mutableStateOf(0) }
+    var errorReloads by remember { mutableStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     // Provider-flow host tokens for the post-load navigation guard: top-level
     // navigations between these are legitimate hops (2embed → autoembed …),
@@ -49,8 +50,12 @@ fun TvEmbedPlayer(
     val embedFlowHostTokens = remember(embedUrl) {
         listOf(
             "vidsrc", "vidlink", "autoembed", "2embed", "embed.su", "multiembed",
-            "nontongo", "smashystream", "dailymotion", "nxsha", "itsnitrox",
+            "nontongo", "smashystream", "dailymotion", "geo.dailymotion", "nxsha", "itsnitrox",
             "vsembed", "cloudorchestranova", "nextgencloudfabric",
+            "watchwrestling", "fastvid", "m2list", "afiyukent",
+            "streamseast", "streamed", "footybite", "sportsurge", "scorebat",
+            "crackstreams", "sportshub", "embedsports", "ppv",
+            "dood", "vidmoly", "voe", "streamwish", "filelions",
             "challenges.cloudflare.com"
         )
     }
@@ -73,6 +78,7 @@ fun TvEmbedPlayer(
         playerPhase = PlayerPhase.LOADING
         phaseMessage = "Loading player..."
         stabilizeAttempts = 0
+        errorReloads = 0
         if (webViewRef != null) {
             loadEmbedContent(webViewRef, embedUrl)
         }
@@ -373,8 +379,15 @@ fun TvEmbedPlayer(
                             if (request?.isForMainFrame == true) {
                                 val isRequestedHost = reqUrl == embedUrl || reqUrl.contains("cloudflare", ignoreCase = true)
                                 if (isRequestedHost) {
-                                    hasError = true
-                                    phaseMessage = "Failed to load player: $desc"
+                                    if (errorReloads < 1) {
+                                        errorReloads++
+                                        playerPhase = PlayerPhase.LOADING
+                                        phaseMessage = "Retrying player..."
+                                        view?.reload()
+                                    } else {
+                                        hasError = true
+                                        phaseMessage = "Failed to load player: $desc"
+                                    }
                                 }
                             }
                         }
@@ -465,6 +478,10 @@ private fun embedRequestHeaders(embedUrl: String): Map<String, String> {
         extraHeaders["Origin"] = "https://animexin.dev"
     } else if (embedUrl.contains("ok.ru")) {
         extraHeaders["Referer"] = "https://animexin.dev/"
+    } else if (embedUrl.contains("fastvid") || embedUrl.contains("m2list") || embedUrl.contains("afiyukent")) {
+        extraHeaders["Referer"] = "https://watchwrestling.ae/"
+    } else if (embedUrl.contains("streamseast")) {
+        extraHeaders["Referer"] = "https://streamseast.dad/"
     }
     return extraHeaders
 }

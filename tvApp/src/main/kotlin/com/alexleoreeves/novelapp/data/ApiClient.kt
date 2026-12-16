@@ -722,7 +722,8 @@ suspend fun resolveFootballTvStream(
 suspend fun resolveFootballTvStreamList(
     home: String,
     away: String,
-    league: String = ""
+    league: String = "",
+    streamHint: String = ""
 ): List<String> {
     // Step 1: backend direct-stream scraper (raw .m3u8)
     val direct = run {
@@ -756,6 +757,7 @@ suspend fun resolveFootballTvStreamList(
                 parameter("home", home)
                 parameter("away", away)
                 parameter("league", league)
+                if (streamHint.isNotBlank()) parameter("hint", streamHint)
             }
             val body = resp.bodyAsText()
             val json = apiJson.parseToJsonElement(body).jsonObject
@@ -775,20 +777,19 @@ suspend fun resolveFootballTvStreamList(
         if (away.isNotBlank()) { if (isNotEmpty()) append("+vs+"); append(away.replace(" ", "+")) }
     }
     val streamEastDomains = listOf(
+        "https://streamseast.dad",
         "https://streamseast.ws",
-        "https://www.streamseast.ws",
-        "https://streamseast.asia",
         "https://streamseast.me"
     )
     val clientFallbacks = buildList {
+        if (streamHint.isNotBlank()) add(streamHint)
         for (domain in streamEastDomains.take(2)) {
             if (homeSlug.isNotBlank() && awaySlug.isNotBlank()) {
+                add("$domain/match/$homeSlug-vs-$awaySlug")
                 add("$domain/soccer/$homeSlug-vs-$awaySlug")
                 add("$domain/stream/football-$homeSlug-vs-$awaySlug")
-                add("$domain/football/$homeSlug-vs-$awaySlug-live")
             }
             add("$domain/soccer")
-            add("$domain/football")
         }
         if (searchQuery.isNotBlank()) {
             add("https://www.scorebat.com/embed/livescore/?search=$searchQuery")

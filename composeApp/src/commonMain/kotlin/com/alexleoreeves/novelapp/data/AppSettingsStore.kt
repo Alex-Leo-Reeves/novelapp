@@ -60,8 +60,8 @@ interface AppSettingsStore {
 
     /**
      * Whether the manual streaming-server selectors (movies / anime / donghua)
-     * are shown on detail screens. Off by default — the app auto-picks the best
-     * server, and the selectors are an opt-in power-user control.
+     * are shown on detail screens. On by default so users can always see and
+     * switch streaming servers.
      */
     fun showServerSelectors(): Boolean
     fun setShowServerSelectors(enabled: Boolean)
@@ -82,7 +82,7 @@ interface AppSettingsStore {
 
 /** No-op store: defaults only, used for previews and as the `App()` fallback. */
 object DefaultAppSettingsStore : AppSettingsStore {
-    override fun showServerSelectors(): Boolean = false
+    override fun showServerSelectors(): Boolean = true
     override fun setShowServerSelectors(enabled: Boolean) = Unit
     override fun languageOverride(): String? = null
     override fun setLanguageOverride(code: String?) = Unit

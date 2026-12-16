@@ -117,15 +117,27 @@ fun TvSportsScreen(
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
-                loadError = true
-                // Try ESPN as last resort
-                try {
-                    val espnRaw = client.get(
-                        "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard"
-                    ).bodyAsText()
-                    allMatches = parseEspnDirect(espnRaw)
-                    loadError = allMatches.isEmpty()
-                } catch (_: Exception) { }
+                // Fallback 1: scrape streamseast.dad/soccer directly
+                val directMatches = runCatching {
+                    val seHtml = client.get("https://streamseast.dad/soccer") {
+                        header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36")
+                    }.bodyAsText()
+                    parseStreamEastDirect(seHtml)
+                }.getOrDefault(emptyList())
+                if (directMatches.isNotEmpty()) {
+                    allMatches = directMatches
+                    loadError = false
+                } else {
+                    loadError = true
+                    // Fallback 2: ESPN direct
+                    try {
+                        val espnRaw = client.get(
+                            "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard"
+                        ).bodyAsText()
+                        allMatches = parseEspnDirect(espnRaw)
+                        loadError = allMatches.isEmpty()
+                    } catch (_: Exception) { }
+                }
             }
             isLoading = false
         }
@@ -347,15 +359,15 @@ fun TvSportsScreen(
                                         // Resolve the embed URL list in a coroutine, then launch the first one
                                         scope.launch {
                                             val urls = try {
-                                                resolveFootballTvStreamList(home, away, league)
+                                                resolveFootballTvStreamList(home, away, league, hint)
                                             } catch (_: Exception) {
                                                 // Client-side fallback
                                                 val h = home.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
                                                 val a = away.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
                                                 buildList {
                                                     if (hint.isNotBlank()) add(hint)
-                                                    add("https://streamseast.asia/stream/football-$h-vs-$a")
-                                                    add("https://streamseast.asia/football")
+                                                    add("https://streamseast.dad/match/$h-vs-$a")
+                                                    add("https://streamseast.dad/soccer")
                                                     add("https://v2.sportsurge.net/search?q=${(home + " vs " + away).replace(" ", "+")}")
                                                 }
                                             }
@@ -555,6 +567,35 @@ private fun FootballMatchCard(
 // ─────────────────────────────────────────────────────────────────────────────
 //  ESPN direct fallback parser (used when backend is unreachable)
 // ─────────────────────────────────────────────────────────────────────────────
+
+private fun parseStreamEastDirect(html: String): List<EspnMatch> {
+    if (html.length < 500) return emptyList()
+    val gmRegex = Regex("""<a\b[^>]*class="[^"]*\bgm\b[^"]*"[^>]*href="/match/(\d+)-([^"]+)"[^>]*>([\s\S]*?)</a>""", RegexOption.IGNORE_CASE)
+    val homeRegex = Regex("""<span class="tm h">[\s\S]*?<b>([^<]+)</b>""", RegexOption.IGNORE_CASE)
+    val awayRegex = Regex("""<span class="tm a">[\s\S]*?<b>([^<]+)</b>""", RegexOption.IGNORE_CASE)
+    val leagueRegex = Regex("""<span class="lb">([^<]+)</span>""", RegexOption.IGNORE_CASE)
+    return gmRegex.findAll(html).take(80).mapNotNull { m ->
+        val fullTag = m.value
+        val id = m.groupValues[1]
+        val slug = m.groupValues[2]
+        val body = m.groupValues[3]
+        val home = homeRegex.find(body)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            .ifBlank { slug.substringBefore("-vs-").replace("-", " ") }
+        val away = awayRegex.find(body)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            .ifBlank { slug.substringAfter("-vs-", "").replace("-", " ") }
+        if (home.isBlank() || away.isBlank()) return@mapNotNull null
+        val isLive = fullTag.contains("is-live", ignoreCase = true) || body.contains("st live", ignoreCase = true)
+        val league = leagueRegex.find(body)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        EspnMatch(
+            id = id,
+            homeTeam = home,
+            awayTeam = away,
+            status = if (isLive) "LIVE" else "NS",
+            leagueName = league,
+            streamHint = "https://streamseast.dad/match/$id-$slug"
+        )
+    }.toList()
+}
 
 private fun parseEspnDirect(raw: String): List<EspnMatch> = try {
     val root = sportsJson.parseToJsonElement(raw).jsonObject

@@ -9,6 +9,7 @@ on:
       - ".github/workflows/android-release-build.yml"
       - "build.gradle.kts"
       - "composeApp/**"
+      - "tvApp/**"
       - "gradle/**"
       - "gradle.properties"
       - "gradlew"
@@ -179,6 +180,80 @@ jobs:
             echo "No Android manifest metadata changes to publish."
           else
             git commit -m "Publish Android release metadata [skip ci]"
+            git fetch origin "${{ github.ref_name }}"
+            git rebase "origin/${{ github.ref_name }}"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
+
+      - name: Build TV release APK
+        run: ./gradlew --no-daemon :tvApp:assembleRelease --stacktrace
+
+      - name: Collect TV APK metadata
+        id: tv_apk
+        run: |
+          set -euo pipefail
+          TV_APK_PATH="tvApp/build/outputs/apk/release/tvApp-release.apk"
+          if [ ! -f "$TV_APK_PATH" ]; then
+            echo "::error::TV Release APK was not produced."
+            exit 1
+          fi
+          BYTES="$(stat -c%s "$TV_APK_PATH")"
+          SHA256="$(sha256sum "$TV_APK_PATH" | awk '{print $1}')"
+          echo "path=$TV_APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "TV Release APK bytes: $BYTES"
+          echo "TV Release APK sha256: $SHA256"
+
+      - name: Upload TV APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: novelapp-androidtv-apk
+          path: ${{ steps.tv_apk.outputs.path }}
+          if-no-files-found: error
+
+      - name: Publish TV GitHub release asset
+        if: github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v1.40"
+          ASSET="novelapp-androidtv.apk"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "NovelApp TV v1.40" \
+              --notes "Permanent NovelApp Android TV release channel."
+          fi
+          gh release upload "$TAG" "${{ steps.tv_apk.outputs.path }}#$ASSET" --clobber
+
+      - name: Update TV manifest metadata
+        if: github.ref_name == 'main'
+        env:
+          TV_APK_BYTES: ${{ steps.tv_apk.outputs.bytes }}
+          TV_APK_SHA256: ${{ steps.tv_apk.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('fs');
+          const path = 'site/app-version.json';
+          const manifest = JSON.parse(fs.readFileSync(path, 'utf8'));
+          manifest.tvApkBytes = Number(process.env.TV_APK_BYTES);
+          manifest.tvApkSha256 = process.env.TV_APK_SHA256;
+          fs.writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+          NODE
+
+      - name: Publish TV manifest metadata
+        if: github.ref_name == 'main'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/app-version.json
+          if git diff --cached --quiet; then
+            echo "No TV manifest metadata changes to publish."
+          else
+            git commit -m "Publish TV release metadata [skip ci]"
             git fetch origin "${{ github.ref_name }}"
             git rebase "origin/${{ github.ref_name }}"
             git push origin "HEAD:${{ github.ref_name }}"

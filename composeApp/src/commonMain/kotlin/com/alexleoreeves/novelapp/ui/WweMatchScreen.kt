@@ -68,6 +68,8 @@ fun WweMatchScreen(
     var streamPlaybackType by remember { mutableStateOf(StreamPlaybackType.EMBED) }
     var matches by remember { mutableStateOf(event.matches) }
     var isLoadingMatches by remember { mutableStateOf(false) }
+    var allEmbedUrls by remember { mutableStateOf<List<String>>(emptyList()) }
+    var currentEmbedIndex by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
 
     // Fetch full match list if not loaded
@@ -87,6 +89,9 @@ fun WweMatchScreen(
             resolvedResult = null
 
             // Use the full pipeline: try Direct first, then Embed, then error
+            val embeds = wweSource.resolveEmbedUrls(event.eventId, event.title, event.detailPageUrl)
+            allEmbedUrls = embeds
+            currentEmbedIndex = 0
             val result = wweSource.resolveStream(event.eventId, event.title, event.detailPageUrl)
             if (result != null) {
                 resolvedResult = result
@@ -301,8 +306,26 @@ fun WweMatchScreen(
                         )
                     }
 
-                    // Second attempt button — try the other method
+                    // Second attempt button — try the next embed server or switch Direct/Embed
                     if (currentResult != null) {
+                        if (allEmbedUrls.size > 1) {
+                            OutlinedButton(
+                                onClick = {
+                                    val nextIdx = (currentEmbedIndex + 1) % allEmbedUrls.size
+                                    currentEmbedIndex = nextIdx
+                                    val nextEmbed = WweStreamResult.Embed(allEmbedUrls[nextIdx])
+                                    resolvedResult = nextEmbed
+                                    streamPlaybackType = StreamPlaybackType.EMBED
+                                    onPlayEmbed(nextEmbed.url, "${event.title} (Server ${nextIdx + 1})")
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Try Next Server (${currentEmbedIndex + 1}/${allEmbedUrls.size})", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                         val altMethodLabel = when (currentResult) {
                             is WweStreamResult.Direct -> "Try Embed Player Instead"
                             is WweStreamResult.Embed -> "Try Direct Stream Instead"

@@ -40,7 +40,7 @@ fun TvYouScreen(
     selectedProfile: com.alexleoreeves.novelapp.tv.ui.TvProfile? = null,
     onSwitchProfile: () -> Unit = {},
     // ── App Settings (persisted through TvAppSettingsStore) ──────────────
-    showServerSelectors: Boolean = false,
+    showServerSelectors: Boolean = true,
     onShowServerSelectorsChange: (Boolean) -> Unit = {},
     activeLanguage: AppLanguage = AppLanguage.SYSTEM,
     deviceLanguageName: String = "English",

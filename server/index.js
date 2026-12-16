@@ -4665,10 +4665,10 @@ async function handleAddChapter(request, response) {
  * streamseast.asia is the canonical domain; others are subdomains/mirrors.
  */
 const STREAMSEAST_DOMAINS = [
+  "https://streamseast.dad",
+  "https://www.streamseast.dad",
   "https://streamseast.ws",
   "https://www.streamseast.ws",
-  "https://streamseast.asia",
-  "https://www.streamseast.asia",
   "https://streamseast.me",
   "https://streamseast.tv",
   "https://streamseast.io",
@@ -4680,7 +4680,7 @@ const STREAMSEAST_HEADERS = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
   "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
   "Accept-Language": "en-US,en;q=0.9",
-  "Referer": "https://streamseast.ws/"
+  "Referer": "https://streamseast.dad/"
 };
 
 /** In-memory cache for scraped fixtures — 60 second TTL */
@@ -4693,10 +4693,15 @@ let streameastCache = { fixtures: null, fetchedAt: 0, ttl: 60000 };
 async function fetchStreamEast(path, timeoutMs = 12000) {
   for (const domain of STREAMSEAST_DOMAINS) {
     try {
-      const res = await fetchWithAbort(`${domain}${path}`, { headers: STREAMSEAST_HEADERS }, timeoutMs);
+      const headers = { ...STREAMSEAST_HEADERS, "Referer": `${domain}/` };
+      const res = await fetchWithAbort(`${domain}${path}`, { headers }, timeoutMs);
       if (!res || !res.ok) continue;
       const html = await res.text();
-      if (html && html.length > 500) return { html, domain };
+      if (html && html.length > 500) {
+        let finalDomain = domain;
+        try { if (res.url) finalDomain = new URL(res.url).origin; } catch (_) {}
+        return { html, domain: finalDomain };
+      }
     } catch (_) { continue; }
   }
   return null;
@@ -4754,30 +4759,69 @@ async function scrapeStreamEastFixtures() {
 function parseStreamEastHtml(html, domain) {
   const fixtures = [];
 
-  // Match pattern: <a href="/soccer/(\d+)/([^"]+)" class="matches"[^>]*aria-label="([^"]*)"?>(.*?)<\/a>
-  const cardRegex = /<a\s+href="\/soccer\/(\d+)\/([^"]+)"\s+class="matches"[^>]*aria-label="([^"]*)"?>(.*?)<\/a>/gis;
+  // ── Format A (current streamseast.dad): <a ... class="gm..." href="/match/2646266-girona-vs-deportivo-alaves" ...>...</a>
+  const gmRegex = /<a\b[^>]*class="[^"]*\bgm\b[^"]*"[^>]*href="\/match\/(\d+)-([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
   let match;
+  while ((match = gmRegex.exec(html)) !== null && fixtures.length < 80) {
+    const fullTag = match[0];
+    const fixtureId = parseInt(match[1], 10);
+    const slug = match[2];
+    const cardContent = match[3];
 
+    const isLive = /\bis-live\b/i.test(fullTag) || /class="st live"/i.test(cardContent);
+    const tsMatch = fullTag.match(/data-ts="(\d+)"/i);
+    const tsMs = tsMatch ? parseInt(tsMatch[1], 10) * 1000 : Date.now();
+    const matchDate = new Date(tsMs).toISOString();
+    const matchTime = matchDate.substring(11, 16) + " UTC";
+
+    const leagueMatch = cardContent.match(/<span class="lb">([^<]+)<\/span>/i);
+    const leagueName = leagueMatch ? leagueMatch[1].trim() : "Football";
+
+    const homeMatch = cardContent.match(/<span class="tm h">[\s\S]*?<b>([^<]+)<\/b>/i);
+    const awayMatch = cardContent.match(/<span class="tm a">[\s\S]*?<b>([^<]+)<\/b>/i);
+    const logos = [...cardContent.matchAll(/<img[^>]*src="([^"]+)"/gi)].map(m => m[1].trim());
+
+    const homeTeam = (homeMatch ? homeMatch[1].trim() : "") || (slug.split("-vs-")[0] ? slug.split("-vs-")[0].replace(/-/g, " ") : "Home");
+    const awayTeam = (awayMatch ? awayMatch[1].trim() : "") || (slug.split("-vs-")[1] ? slug.split("-vs-")[1].replace(/-/g, " ") : "Away");
+
+    fixtures.push({
+      fixtureId: fixtureId || (fixtures.length + 1),
+      homeTeam,
+      awayTeam,
+      homeLogo: logos[0] || "",
+      awayLogo: logos[1] || "",
+      homeGoals: null,
+      awayGoals: null,
+      status: isLive ? "LIVE" : "NS",
+      elapsed: null,
+      leagueName,
+      leagueLogo: "",
+      leagueSeason: new Date().getFullYear(),
+      matchDate,
+      matchTime,
+      streamHint: `${domain}/match/${fixtureId}-${slug}`
+    });
+  }
+
+  if (fixtures.length > 0) return fixtures;
+
+  // ── Format B (legacy): <a href="/soccer/(\d+)/([^"]+)" class="matches" ...>...</a>
+  const cardRegex = /<a\s+href="\/soccer\/(\d+)\/([^"]+)"\s+class="matches"[^>]*aria-label="([^"]*)"?>(.*?)<\/a>/gis;
   while ((match = cardRegex.exec(html)) !== null && fixtures.length < 60) {
     const fixtureId = parseInt(match[1], 10);
     const slug = match[2];
     const ariaLabel = match[3] || "";
     const cardContent = match[4];
 
-    // Extract team names
     const teamNames = [...cardContent.matchAll(/class="team-name">([^<]+)<\/span>/gi)]
       .map(m => m[1].trim()).filter(Boolean);
-
-    // Extract team logos
     const teamLogos = [...cardContent.matchAll(/class="team-logo[^"]*"\s+src="([^"]+)"/gi)]
       .map(m => m[1].trim());
 
-    // Extract date from moment('ISO_DATE')
     const dateMatch = cardContent.match(/moment\(['"]([^'"]+)['"]\)/i);
     const matchDate = dateMatch ? dateMatch[1] : new Date().toISOString();
     const matchTime = matchDate.includes("T") ? matchDate.substring(11, 16) + " UTC" : "";
 
-    // Extract league name from aria-label (e.g. "Fulham vs Chelsea - English Premier League")
     let leagueName = "Football";
     if (ariaLabel.includes(" - ")) {
       leagueName = ariaLabel.split(" - ").pop().trim();
@@ -4840,8 +4884,8 @@ function parseEspnJson(json) {
     const homeSlug = footballTeamSlug(homeTeam);
     const awaySlug = footballTeamSlug(awayTeam);
     const seStreamUrl = (homeSlug && awaySlug)
-      ? `https://streamseast.ws/soccer/${espnId}/${homeSlug}-vs-${awaySlug}`
-      : `https://streamseast.ws/soccer`;
+      ? `https://streamseast.dad/match/${espnId}-${homeSlug}-vs-${awaySlug}`
+      : `https://streamseast.dad/soccer`;
 
     return {
       fixtureId: parseInt(espnId, 10) || (idx + 1),
@@ -4979,9 +5023,11 @@ async function handleFootballStream(request, response, requestUrl) {
     // 2. StreamEast exact ID-based or slug-based match pages
     for (const domain of STREAMSEAST_DOMAINS.slice(0, 3)) {
       if (matchId && homeSlug && awaySlug) {
+        embedUrls.push(`${domain}/match/${matchId}-${homeSlug}-vs-${awaySlug}`);
         embedUrls.push(`${domain}/soccer/${matchId}/${homeSlug}-vs-${awaySlug}`);
       }
       if (homeSlug && awaySlug) {
+        embedUrls.push(`${domain}/match/${homeSlug}-vs-${awaySlug}`);
         embedUrls.push(`${domain}/soccer/${homeSlug}-vs-${awaySlug}`);
         embedUrls.push(`${domain}/stream/football-${homeSlug}-vs-${awaySlug}`);
         embedUrls.push(`${domain}/football/${homeSlug}-vs-${awaySlug}-live`);

@@ -1,7 +1,7 @@
 {
   "_instructions": "PERMANENT release-channel URLs — do NOT change apkUrl / tvApkUrl / desktopUrl / ipaUrl for a routine release. To ship a new build you REPLACE the binary behind each URL and update ONLY the version fields + release notes plus the matching sha256/bytes. Per-platform overrides (tvVersion*, desktopVersion*, iosVersion*) let TV, Windows EXE, and iOS ship on their OWN tracks; when null they fall back to the top-level Android values. ⚠️ Each per-platform versionCode MUST equal the versionCode that platform actually BUILDS with (tvApp/build.gradle.kts for TV, PlatformAppVersion.desktop.kt + composeApp packageVersion for EXE, iosApp/project.yml for iOS) — a mismatch makes that platform show a false 'update available'. AFTER BUILDING, fill in the sha256 + bytes for every platform (empty string / 0 = the app skips integrity verification for that platform until you provide them). Compute with: sha256sum <file>  and  stat --format=%s <file>",
-  "versionCode": 52,
-  "versionName": "1.52",
+  "versionCode": 53,
+  "versionName": "1.53",
   "apkUrl": "https://github.com/Alex-Leo-Reeves/novelapp/releases/download/v1.39/novelapp-android.apk",
   "apkSha256": "f0fb1a07ed4f4fdd64e11adb1178d85849ee37efad3ad050fd00248222ac25d4",
   "apkBytes": 151982131,
@@ -14,9 +14,10 @@
   "ipaUrl": "https://novelapp1.onrender.com/downloads/novelapp-ios.ipa",
   "ipaSha256": "",
   "ipaBytes": 0,
-  "tvVersionCode": 52,
-  "tvVersionName": "1.52",
+  "tvVersionCode": 53,
+  "tvVersionName": "1.53",
   "tvReleaseNotes": [
+    "Android TV (TV): v1.53 — Server selectors enabled by default, updated Football (StreamEast.dad) & WWE (WatchWrestling/FastVid/Dailymotion) stream resolution, and improved WebView player error recovery.",
     "Android TV (TV): v1.52 — Downloads appear the instant you tap Download (live status in the entry, failures land in Failed with the reason), server selector honored with correct region labels, auto-taps restored behind a navigation guard that blocks ad and Play-Store hijacks, and chapters reset between titles.",
     "Android TV (TV): v1.48 — New app icon: neon play button wrapped in film strips",
     "Android TV (TV): Multi-currency paywall — plans are priced in your currency (NGN, USD, GBP or EUR) and Flutterwave charges that exact amount; the currency is auto-detected and can be switched with the currency chips",
@@ -40,6 +41,7 @@
     "iOS (IPA): More reliable downloads — files now stream straight to disk, verify HTTP status, fall back to the backend proxy, and bundle fMP4 init segments for offline playback"
   ],
   "releaseNotes": [
+    "Android: version 1.53 — Server selectors enabled by default (Nebula default), fixed cross-origin iframe & audio playback in WebView player, and upgraded Football (StreamEast.dad) & WWE stream resolution with multi-server switching.",
     "Android: version 1.52 — Playback overhaul: the server selector is always honored, titles can never play the wrong show (region + title verification), the player opens instantly, Nebula starts itself with an honest \"Starting stream...\" status, dead Pulsar/Comet providers auto-switch to Nebula, ad and Play-Store redirect hijacks are blocked, one failed server no longer freezes the rest, and stale episodes can no longer leak between titles.",
     "Android: version 1.48 — New app icon: neon play button wrapped in film strips",
     "Android: Multi-currency paywall — choose NGN, USD, GBP or EUR, see real local prices, and pay via Flutterwave in that same currency (auto-detected from your region, switchable any time)",

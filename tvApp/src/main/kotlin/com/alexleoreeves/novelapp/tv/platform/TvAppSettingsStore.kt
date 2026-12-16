@@ -14,7 +14,7 @@ class TvAppSettingsStore(context: Context) : AppSettingsStore {
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     override fun showServerSelectors(): Boolean =
-        prefs.getBoolean(KEY_SHOW_SERVER_SELECTORS, false)
+        prefs.getBoolean(KEY_SHOW_SERVER_SELECTORS, true)
 
     override fun setShowServerSelectors(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_SERVER_SELECTORS, enabled).apply()

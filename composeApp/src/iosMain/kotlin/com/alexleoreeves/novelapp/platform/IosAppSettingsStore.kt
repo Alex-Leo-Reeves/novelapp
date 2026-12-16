@@ -13,7 +13,8 @@ class IosAppSettingsStore : AppSettingsStore {
     private val defaults = NSUserDefaults.standardUserDefaults
 
     override fun showServerSelectors(): Boolean =
-        defaults.boolForKey(KEY_SHOW_SERVER_SELECTORS)
+        if (defaults.objectForKey(KEY_SHOW_SERVER_SELECTORS) == null) true
+        else defaults.boolForKey(KEY_SHOW_SERVER_SELECTORS)
 
     override fun setShowServerSelectors(enabled: Boolean) {
         defaults.setBool(enabled, forKey = KEY_SHOW_SERVER_SELECTORS)

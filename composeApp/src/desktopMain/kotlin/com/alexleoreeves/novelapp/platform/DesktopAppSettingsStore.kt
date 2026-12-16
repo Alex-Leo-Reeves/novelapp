@@ -14,7 +14,7 @@ class DesktopAppSettingsStore : AppSettingsStore {
     private val prefs: Preferences = Preferences.userRoot().node("com/alexleoreeves/novelapp")
 
     override fun showServerSelectors(): Boolean =
-        prefs.getBoolean(KEY_SHOW_SERVER_SELECTORS, false)
+        prefs.getBoolean(KEY_SHOW_SERVER_SELECTORS, true)
 
     override fun setShowServerSelectors(enabled: Boolean) {
         prefs.putBoolean(KEY_SHOW_SERVER_SELECTORS, enabled)

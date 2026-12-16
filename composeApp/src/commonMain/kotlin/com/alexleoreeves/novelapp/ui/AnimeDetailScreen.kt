@@ -46,7 +46,7 @@ fun AnimeDetailScreen(
     isPremium: Boolean = false,
     onPlayEpisode: (streamUrl: String, episodeTitle: String, headersJson: String?, subtitlesJson: String?) -> Unit,
     onPlayMaEmbed: (embedUrl: String, episodeTitle: String) -> Unit = { _, _ -> },
-    showServerSelectors: Boolean = false,
+    showServerSelectors: Boolean = true,
     onBack: () -> Unit,
     requireAuth: (() -> Unit) -> Unit
 ) {

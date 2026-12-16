@@ -47,10 +47,9 @@ fun MediaDetailScreen(
         if (l == null) onPlayMaEmbed(u, t)
         else println("MediaDetailScreen: onPlayMaEmbedWithLimit invoked without a limit-aware callback (url=$u, title=$t, limit=$l); refusing to play to avoid a preview bypass")
     },
-    // App-wide setting (You tab → "Show server selectors"). Off by default: the
-    // app auto-picks the best provider, and these chips are an opt-in power-user
-    // control that surfaces every provider for the content type.
-    showServerSelectors: Boolean = false,
+    // App-wide setting (You tab → "Show server selectors"). On by default so
+    // users can see and switch streaming providers on detail pages.
+    showServerSelectors: Boolean = true,
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()

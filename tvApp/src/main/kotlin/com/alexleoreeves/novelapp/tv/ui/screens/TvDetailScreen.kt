@@ -59,8 +59,8 @@ fun TvDetailScreen(
     onOpenRecommendations: (recItem: UnifiedSearchResult, fromItem: UnifiedSearchResult?) -> Unit,
     onReadNovel: (text: String, title: String) -> Unit,
     onReadManga: (pages: List<String>, title: String) -> Unit,
-    // App-wide setting ("You" tab → "Show server selectors"). Off by default.
-    showServerSelectors: Boolean = false,
+    // App-wide setting ("You" tab → "Show server selectors"). On by default.
+    showServerSelectors: Boolean = true,
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()

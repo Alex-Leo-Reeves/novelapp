@@ -69,6 +69,11 @@ sealed class WweStreamResult {
 class WweSource(private val httpClient: HttpClient) {
 
     private val baseUrl = "https://watchwrestling.ae"
+    private val mirrorUrls = listOf(
+        "https://watchwrestling.ae",
+        "https://watchwrestling.courses",
+        "https://watchwrestlingup.org"
+    )
 
     suspend fun fetchEvents(brand: String = "", status: String = ""): List<WweEvent> = runCatching {
         // Try server API first for better reliability
@@ -402,29 +407,65 @@ class WweSource(private val httpClient: HttpClient) {
         // Last resort: scrape watchwrestling page to extract the actual iframe player
         val pageUrl = detailUrl.takeIf { it.isNotBlank() }
             ?: (if (eventId.startsWith("http")) eventId else "https://${eventId.replace(Regex("^watchwrestling\\.ae_"), "watchwrestling.ae/").replace(Regex("_+$"), "/")}")
-        if (pageUrl.isNotBlank()) {
-            val html = runCatching { httpClient.get(pageUrl).bodyAsText() }.getOrDefault("")
-            if (html.isNotBlank()) {
-                val doc = Ksoup.parse(html)
-                // Look for iframes (fastvid, doodstream, vidmoly, streamtape, etc.)
-                val iframeSrc = doc.select("iframe").map { it.attr("src") }.firstOrNull { src ->
-                    src.contains("fastvid") || src.contains("dailymotion") || src.contains("dood") ||
-                    src.contains("vidmoly") || src.contains("streamtape") || src.contains("netu") ||
-                    src.contains("embed")
-                }
-                if (!iframeSrc.isNullOrBlank()) {
-                    val finalSrc = if (iframeSrc.startsWith("//")) "https:$iframeSrc" else iframeSrc
-                    return WweStreamResult.Embed(finalSrc)
-                }
+        val candidates = buildList {
+            if (pageUrl.isNotBlank()) add(pageUrl)
+            if (eventTitle.isNotBlank()) {
+                val q = eventTitle.encodeURLParameter()
+                mirrorUrls.forEach { m -> add("$m/?s=$q") }
+            }
+        }
+        for (targetUrl in candidates) {
+            val html = runCatching {
+                httpClient.get(targetUrl) {
+                    header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36")
+                }.bodyAsText()
+            }.getOrDefault("")
+            if (html.isBlank()) continue
+            val doc = Ksoup.parse(html)
+            // If this is a search page, follow the first matching post link
+            val postHtml = if (targetUrl.contains("?s=")) {
+                val postHref = doc.select("div.post a, article.post a, h2.entry-title a")
+                    .map { it.attr("href") }
+                    .firstOrNull { it.startsWith("http") && !it.contains("?s=") }
+                if (!postHref.isNullOrBlank()) {
+                    runCatching {
+                        httpClient.get(postHref) {
+                            header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36")
+                        }.bodyAsText()
+                    }.getOrDefault(html)
+                } else html
+            } else html
 
-                // Check textareas or script links (e.g. afiyukent.one / play.php)
-                val textareaHtml = doc.select("textarea").text()
-                if (textareaHtml.isNotBlank()) {
-                    val tDoc = Ksoup.parse(textareaHtml)
-                    val tLink = tDoc.select("a").map { it.attr("href") }.firstOrNull { it.startsWith("http") }
-                    if (tLink != null) {
-                        return WweStreamResult.Embed(tLink)
-                    }
+            val postDoc = Ksoup.parse(postHtml)
+            val iframeSrc = postDoc.select("iframe").map { it.attr("src") }.firstOrNull { src ->
+                src.contains("fastvid") || src.contains("dailymotion") || src.contains("dood") ||
+                src.contains("vidmoly") || src.contains("streamtape") || src.contains("netu") ||
+                src.contains("embed") || src.contains("m2list")
+            }
+            if (!iframeSrc.isNullOrBlank()) {
+                val finalSrc = if (iframeSrc.startsWith("//")) "https:$iframeSrc" else iframeSrc
+                // Unwrap fastvid.xyz wrapper to get its clean inner Dailymotion/JW player iframe
+                if (finalSrc.contains("fastvid.xyz")) {
+                    val innerHtml = runCatching {
+                        httpClient.get(finalSrc) {
+                            header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                            header("Referer", targetUrl)
+                        }.bodyAsText()
+                    }.getOrDefault("")
+                    val innerIframe = Ksoup.parse(innerHtml).select("iframe").firstOrNull()?.attr("src")
+                        ?.let { if (it.startsWith("//")) "https:$it" else it }
+                    if (!innerIframe.isNullOrBlank()) return WweStreamResult.Embed(innerIframe)
+                }
+                return WweStreamResult.Embed(finalSrc)
+            }
+
+            // Check textareas or script links (e.g. afiyukent.one / play.php)
+            val textareaHtml = postDoc.select("textarea").text()
+            if (textareaHtml.isNotBlank()) {
+                val tDoc = Ksoup.parse(textareaHtml)
+                val tLink = tDoc.select("a").map { it.attr("href") }.firstOrNull { it.startsWith("http") }
+                if (tLink != null) {
+                    return WweStreamResult.Embed(tLink)
                 }
             }
         }

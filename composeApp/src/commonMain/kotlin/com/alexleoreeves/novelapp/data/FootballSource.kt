@@ -1,6 +1,7 @@
 package com.alexleoreeves.novelapp.data
 
 import com.alexleoreeves.novelapp.platform.AppReleaseConfig
+import com.fleeksoft.ksoup.Ksoup
 import io.ktor.client.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
@@ -74,53 +75,68 @@ data class FootballLeague(
 class FootballApiSource(private val httpClient: HttpClient) {
 
     private val espnBaseUrl = "https://site.api.espn.com/apis/site/v2/sports/soccer"
+    private val streamEastBase = "https://streamseast.dad"
 
-    suspend fun fetchFixtures(date: String = ""): List<FootballMatch> = runCatching {
-        // Primary: fetch from server (which scrapes StreamEast Asia + ESPN fallback)
-        val raw = httpClient.get("${AppReleaseConfig.API_BASE_URL}/football/fixtures").bodyAsText()
-        val root = footballJson.parseToJsonElement(raw).jsonObject
-        val ok = root["ok"]?.jsonPrimitive?.booleanOrNull ?: false
-        if (ok) {
-            parseServerFixtures(root["data"]?.jsonArray)
-        } else {
-            // Secondary fallback: ESPN direct
+    private suspend fun fetchStreamEastDirectFixtures(): List<FootballMatch> = runCatching {
+        val html = httpClient.get("$streamEastBase/soccer") {
+            header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36")
+            header("Referer", "$streamEastBase/")
+        }.bodyAsText()
+        if (html.length < 500) return@runCatching emptyList()
+        val doc = Ksoup.parse(html)
+        doc.select("a.gm[href^=/match/]").take(80).mapNotNull { el ->
+            val href = el.attr("href").trim()
+            val idAndSlug = href.removePrefix("/match/")
+            val dashIdx = idAndSlug.indexOf('-')
+            val id = if (dashIdx > 0) idAndSlug.substring(0, dashIdx).toIntOrNull() ?: 0 else 0
+            val slug = if (dashIdx > 0) idAndSlug.substring(dashIdx + 1) else idAndSlug
+            val home = el.selectFirst("span.tm.h b")?.text()?.trim().orEmpty()
+                .ifBlank { slug.substringBefore("-vs-").replace("-", " ") }
+            val away = el.selectFirst("span.tm.a b")?.text()?.trim().orEmpty()
+                .ifBlank { slug.substringAfter("-vs-", "").replace("-", " ") }
+            if (home.isBlank() || away.isBlank()) return@mapNotNull null
+            val logos = el.select("img").map { it.attr("src").trim() }
+            val league = el.selectFirst("span.lb")?.text()?.trim().orEmpty().ifBlank { "Football" }
+            val isLive = el.hasClass("is-live") || el.selectFirst("span.st.live") != null
+            val timeText = el.selectFirst("span.tt b.ck")?.text()?.trim().orEmpty()
+            FootballMatch(
+                fixtureId = if (id > 0) id else href.hashCode().let { if (it < 0) -it else it },
+                homeTeam = home,
+                awayTeam = away,
+                homeLogo = logos.getOrNull(0).orEmpty(),
+                awayLogo = logos.getOrNull(1).orEmpty(),
+                status = if (isLive) "LIVE" else "NS",
+                leagueName = league,
+                matchTime = timeText,
+                streamHint = "$streamEastBase$href"
+            )
+        }
+    }.getOrElse { emptyList() }
+
+    suspend fun fetchFixtures(date: String = ""): List<FootballMatch> {
+        val serverList = runCatching {
+            val raw = httpClient.get("${AppReleaseConfig.API_BASE_URL}/football/fixtures").bodyAsText()
+            val root = footballJson.parseToJsonElement(raw).jsonObject
+            if (root["ok"]?.jsonPrimitive?.booleanOrNull == true) {
+                parseServerFixtures(root["data"]?.jsonArray)
+            } else emptyList()
+        }.getOrElse { emptyList() }
+        if (serverList.isNotEmpty()) return serverList
+
+        val directList = fetchStreamEastDirectFixtures()
+        if (directList.isNotEmpty()) return directList
+
+        return runCatching {
             val espnUrl = "$espnBaseUrl/all/scoreboard${if (date.isNotBlank()) "?dates=${date.replace("-", "")}" else ""}"
             parseEspnResponse(httpClient.get(espnUrl).bodyAsText())
-        }
-    }.getOrElse { error ->
-        println("[FootballAPI] Fixtures fetch failed: ${error.message}")
-        emptyList()
+        }.getOrElse { emptyList() }
     }
 
-    suspend fun fetchUpcomingFixtures(): List<FootballMatch> = runCatching {
-        val raw = httpClient.get("${AppReleaseConfig.API_BASE_URL}/football/fixtures?upcoming=true").bodyAsText()
-        val root = footballJson.parseToJsonElement(raw).jsonObject
-        val ok = root["ok"]?.jsonPrimitive?.booleanOrNull ?: false
-        if (ok) {
-            parseServerFixtures(root["data"]?.jsonArray).filter { it.isNotStarted }.take(50)
-        } else {
-            val raw2 = httpClient.get("$espnBaseUrl/all/scoreboard?limit=100").bodyAsText()
-            parseEspnResponse(raw2).filter { it.isNotStarted }.take(50)
-        }
-    }.getOrElse { error ->
-        println("[FootballAPI] Upcoming fixtures failed: ${error.message}")
-        emptyList()
-    }
+    suspend fun fetchUpcomingFixtures(): List<FootballMatch> =
+        fetchFixtures().filter { it.isNotStarted }.take(50)
 
-    suspend fun fetchLiveFixtures(): List<FootballMatch> = runCatching {
-        val raw = httpClient.get("${AppReleaseConfig.API_BASE_URL}/football/fixtures?live=all").bodyAsText()
-        val root = footballJson.parseToJsonElement(raw).jsonObject
-        val ok = root["ok"]?.jsonPrimitive?.booleanOrNull ?: false
-        if (ok) {
-            parseServerFixtures(root["data"]?.jsonArray).filter { it.isLive }
-        } else {
-            val raw2 = httpClient.get("$espnBaseUrl/all/scoreboard").bodyAsText()
-            parseEspnResponse(raw2).filter { it.isLive }
-        }
-    }.getOrElse { error ->
-        println("[FootballAPI] Live fixtures failed: ${error.message}")
-        emptyList()
-    }
+    suspend fun fetchLiveFixtures(): List<FootballMatch> =
+        fetchFixtures().filter { it.isLive }
 
     suspend fun fetchLeagues(): List<FootballLeague> = runCatching {
         // Just return some popular leagues manually since ESPN leagues endpoint is complex
@@ -153,13 +169,16 @@ class FootballApiSource(private val httpClient: HttpClient) {
     ): List<String> {
         val embedUrls = mutableListOf<String>()
 
+        if (streamHint.isNotBlank()) embedUrls.add(streamHint)
+
         // Step 1: Ask the server for its full prioritised embed URL list
-        // (StreamEast Asia first, using the scraped streamHint if available)
+        // (StreamEast first, using the scraped streamHint if available)
         val serverUrls = runCatching {
             val resp = httpClient.get("${AppReleaseConfig.API_BASE_URL}/football/stream") {
                 parameter("home", homeTeam)
                 parameter("away", awayTeam)
                 parameter("league", leagueName)
+                if (fixtureId > 0) parameter("fixture", fixtureId)
                 if (streamHint.isNotBlank()) parameter("hint", streamHint)
             }
             val root = footballJson.parseToJsonElement(resp.bodyAsText()).jsonObject
@@ -172,7 +191,7 @@ class FootballApiSource(private val httpClient: HttpClient) {
         embedUrls.addAll(serverUrls)
 
         // Step 2: Client-side fallbacks if server returned nothing
-        if (embedUrls.isEmpty()) {
+        if (embedUrls.isEmpty() || (embedUrls.size == 1 && streamHint.isNotBlank())) {
             val homeSlug = homeTeam.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
             val awaySlug = awayTeam.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
             val searchQuery = buildString {
@@ -180,25 +199,22 @@ class FootballApiSource(private val httpClient: HttpClient) {
                 if (awayTeam.isNotBlank()) { if (isNotEmpty()) append("+vs+"); append(awayTeam.take(20).replace(" ", "+")) }
             }
 
-            // StreamEast domains
+            // StreamEast domains (streamseast.dad is the active mirror)
             val streamEastDomains = listOf(
+                "https://streamseast.dad",
                 "https://streamseast.ws",
-                "https://www.streamseast.ws",
-                "https://streamseast.asia",
                 "https://streamseast.me"
             )
-            if (streamHint.isNotBlank()) embedUrls.add(streamHint)
             for (domain in streamEastDomains.take(2)) {
                 if (fixtureId > 0 && homeSlug.isNotBlank() && awaySlug.isNotBlank()) {
-                    embedUrls.add("$domain/soccer/$fixtureId/$homeSlug-vs-$awaySlug")
+                    embedUrls.add("$domain/match/$fixtureId-$homeSlug-vs-$awaySlug")
                 }
                 if (homeSlug.isNotBlank() && awaySlug.isNotBlank()) {
+                    embedUrls.add("$domain/match/$homeSlug-vs-$awaySlug")
                     embedUrls.add("$domain/soccer/$homeSlug-vs-$awaySlug")
                     embedUrls.add("$domain/stream/football-$homeSlug-vs-$awaySlug")
-                    embedUrls.add("$domain/football/$homeSlug-vs-$awaySlug-live")
                 }
                 embedUrls.add("$domain/soccer")
-                embedUrls.add("$domain/football")
             }
 
             // ScoreBat Direct Match API
