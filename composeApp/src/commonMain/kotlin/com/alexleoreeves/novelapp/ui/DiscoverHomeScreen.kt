@@ -63,15 +63,26 @@ fun DiscoverHomeScreen(
     val scope = rememberCoroutineScope()
 
     // ── Genre home feed — shared with the TV app (see data/HomeFeed.kt) ──
-    val homeFeed = remember {
-        val client = io.ktor.client.HttpClient()
+    val homeClient = remember { com.alexleoreeves.novelapp.platform.platformHttpClient() }
+    val searchRepo = remember {
+        com.alexleoreeves.novelapp.data.NovelSearchRepository(
+            rapidApiKey = com.alexleoreeves.novelapp.BuildKonfig.RAPID_API_KEY,
+            rapidApiHost = com.alexleoreeves.novelapp.BuildKonfig.RAPID_API_HOST
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { homeClient.close() }
+        }
+    }
+    val homeFeed = remember(homeClient) {
         HomeFeedRepository(
             tmdb = TmdbSource(
-                client = client,
+                client = homeClient,
                 readAccessToken = com.alexleoreeves.novelapp.BuildKonfig.TMDB_READ_ACCESS_TOKEN,
                 apiKey = com.alexleoreeves.novelapp.BuildKonfig.TMDB_API_KEY
             ),
-            anilist = AniListSource(client)
+            anilist = AniListSource(homeClient)
         )
     }
     val rowPlan = remember {
@@ -160,10 +171,7 @@ fun DiscoverHomeScreen(
         isSearching = true
         delay(400)
         val q = searchQuery
-        val repo = com.alexleoreeves.novelapp.data.NovelSearchRepository(
-            rapidApiKey = com.alexleoreeves.novelapp.BuildKonfig.RAPID_API_KEY,
-            rapidApiHost = com.alexleoreeves.novelapp.BuildKonfig.RAPID_API_HOST
-        )
+        val repo = searchRepo
         // Fan out: search TMDB movies + Nollywood YouTube + the three Asian
         // regions in parallel. The regions are searched in English (TMDB), so an
         // English query surfaces Chinese/Indian/Filipino titles that are then

@@ -38,6 +38,8 @@ jobs:
       MANGADEX_PASSWORD: ${{ secrets.MANGADEX_PASSWORD }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       GROQ_CLOUD_API_KEY: ${{ secrets.GROQ_CLOUD_API_KEY }}
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN }}
 
     steps:
       - name: Checkout repository
@@ -92,7 +94,9 @@ jobs:
             MANGADEX_USERNAME \
             MANGADEX_PASSWORD \
             GROQ_API_KEY \
-            GROQ_CLOUD_API_KEY
+            GROQ_CLOUD_API_KEY \
+            TMDB_API_KEY \
+            TMDB_READ_ACCESS_TOKEN
           do
             if [ -n "${!name}" ]; then
               printf '%s=%s\n' "$name" "${!name}" >> local.properties

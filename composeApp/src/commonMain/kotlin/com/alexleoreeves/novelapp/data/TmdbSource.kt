@@ -22,7 +22,7 @@ class TmdbSource(
         .takeIf { it.isNotEmpty() && !it.startsWith("mock_") }
     private val usableApiKey = apiKey.trim()
         .takeIf { it.isNotEmpty() && !it.startsWith("mock_") }
-        ?: "15d2ea6d0dc1d247f33e5405d4b507cc"
+        ?: "f728f7197fc9c3a7dfb35d78478d7e8e"
 
     suspend fun fetchAnimeFallback(page: Int = 1): List<AnimeResult> = runCatching {
         val response = client.get("$baseUrl/discover/tv") {

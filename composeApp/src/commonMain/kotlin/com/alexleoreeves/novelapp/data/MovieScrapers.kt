@@ -581,7 +581,7 @@ class NollywoodScraper(private val httpClient: HttpClient) {
         .takeIf { it.isNotEmpty() && !it.startsWith("mock_") }
     private val usableApiKey = com.alexleoreeves.novelapp.BuildKonfig.TMDB_API_KEY.trim()
         .takeIf { it.isNotEmpty() && !it.startsWith("mock_") }
-        ?: "15d2ea6d0dc1d247f33e5405d4b507cc"
+        ?: "f728f7197fc9c3a7dfb35d78478d7e8e"
 
     private fun io.ktor.client.request.HttpRequestBuilder.tmdbAuth() {
         usableToken?.let {
@@ -846,7 +846,7 @@ class TMDBMovieScraper(private val httpClient: HttpClient) {
         .takeIf { it.isNotEmpty() && !it.startsWith("mock_") }
     private val usableApiKey = com.alexleoreeves.novelapp.BuildKonfig.TMDB_API_KEY.trim()
         .takeIf { it.isNotEmpty() && !it.startsWith("mock_") }
-        ?: "15d2ea6d0dc1d247f33e5405d4b507cc"
+        ?: "f728f7197fc9c3a7dfb35d78478d7e8e"
 
     private fun io.ktor.client.request.HttpRequestBuilder.tmdbAuth() {
         usableToken?.let {

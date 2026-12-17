@@ -1827,7 +1827,7 @@ async function anilistItems(query, page = 1) {
 
 async function tmdbItems(type, query, page = 1) {
     const token = process.env.TMDB_READ_ACCESS_TOKEN || "";
-    const key = process.env.TMDB_API_KEY || "15d2ea6d0dc1d247f33e5405d4b507cc";
+    const key = process.env.TMDB_API_KEY || "f728f7197fc9c3a7dfb35d78478d7e8e";
     if (!token && !key) return [];
     const normalizedType = normalizeContentType(type);
     // The Asian-tab regions are movie catalogs (discover/movie), so they must
@@ -2009,7 +2009,7 @@ async function tmdbSimilar(detailUrl, limit = 12) {
     const mediaType = match[1];
     const id = match[2];
     const token = process.env.TMDB_READ_ACCESS_TOKEN || "";
-    const key = process.env.TMDB_API_KEY || "15d2ea6d0dc1d247f33e5405d4b507cc";
+    const key = process.env.TMDB_API_KEY || "f728f7197fc9c3a7dfb35d78478d7e8e";
     if (!token && !key) return [];
     const headers = token ? { authorization: `Bearer ${token}`, accept: "application/json" } : { accept: "application/json" };
     const apiSuffix = key && !token ? `&api_key=${encodeURIComponent(key)}` : "";
@@ -2254,7 +2254,7 @@ async function tmdbEpisodes(detailUrl) {
     const mediaType = match[1];
     const id = match[2];
     const token = process.env.TMDB_READ_ACCESS_TOKEN || "";
-    const key = process.env.TMDB_API_KEY || "15d2ea6d0dc1d247f33e5405d4b507cc";
+    const key = process.env.TMDB_API_KEY || "f728f7197fc9c3a7dfb35d78478d7e8e";
     if (!token && !key) return [];
     const headers = token ? { authorization: `Bearer ${token}`, accept: "application/json" } : { accept: "application/json" };
     const apiSuffix = key && !token ? `&api_key=${encodeURIComponent(key)}` : "";
