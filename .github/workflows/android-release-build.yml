@@ -142,12 +142,13 @@ jobs:
           # "android-v1.11") left the manifest URL serving a stale APK.
           TAG="v1.39"
           ASSET="novelapp-android.apk"
+          cp "${{ steps.apk.outputs.path }}" "/tmp/$ASSET"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --title "NovelApp v1.39" \
               --notes "Permanent NovelApp Android release channel."
           fi
-          gh release upload "$TAG" "${{ steps.apk.outputs.path }}#$ASSET" --clobber
+          gh release upload "$TAG" "/tmp/$ASSET" --clobber
 
       - name: Update Android manifest metadata
         if: github.ref_name == 'main'
@@ -220,12 +221,13 @@ jobs:
           set -euo pipefail
           TAG="v1.40"
           ASSET="novelapp-androidtv.apk"
+          cp "${{ steps.tv_apk.outputs.path }}" "/tmp/$ASSET"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --title "NovelApp TV v1.40" \
               --notes "Permanent NovelApp Android TV release channel."
           fi
-          gh release upload "$TAG" "${{ steps.tv_apk.outputs.path }}#$ASSET" --clobber
+          gh release upload "$TAG" "/tmp/$ASSET" --clobber
 
       - name: Update TV manifest metadata
         if: github.ref_name == 'main'
