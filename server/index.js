@@ -167,6 +167,9 @@ const DEFAULT_PREMIUM_PLAN_ID = "premium_3_devices";
 const PREMIUM_SEED_EMAIL = "mike@mike.com";
 const PREMIUM_SEED_USERNAME = "mike";
 const PREMIUM_SEED_PASSWORD = "123456";
+const COMPLIMENTARY_PREMIUM_EMAILS = new Set([
+    "storyhouse.viewer.c093baa2f8@example.invalid"
+]);
 const MOVIE_FREE_PREVIEW_MS = 20 * 60 * 1000;
 const EPISODIC_FREE_FRACTION = 0.2;
 let legacySupabaseMigrationDone = false;
@@ -801,26 +804,40 @@ async function ensurePremiumSeedUser() {
             if (!isPremiumUser(existing)) {
                 await updateSupabaseUser(existing.id, { plan: "premium", billing_status: "active", paid_until: null });
             }
-            return;
+        } else {
+            const passwordRecord = hashPassword(PREMIUM_SEED_PASSWORD);
+            await insertSupabaseUser({
+                id: crypto.randomUUID(),
+                username: PREMIUM_SEED_USERNAME,
+                email: PREMIUM_SEED_EMAIL,
+                passwordSalt: passwordRecord.salt,
+                passwordHash: passwordRecord.hash,
+                recoverySecretHash: null,
+                plan: "premium",
+                billingStatus: "active",
+                paidUntil: null,
+                state: normalizeUserState({}),
+                createdAt: new Date().toISOString()
+            });
         }
-        const passwordRecord = hashPassword(PREMIUM_SEED_PASSWORD);
-        await insertSupabaseUser({
-            id: crypto.randomUUID(),
-            username: PREMIUM_SEED_USERNAME,
-            email: PREMIUM_SEED_EMAIL,
-            passwordSalt: passwordRecord.salt,
-            passwordHash: passwordRecord.hash,
-            recoverySecretHash: null,
-            plan: "premium",
-            billingStatus: "active",
-            paidUntil: null,
-            state: normalizeUserState({}),
-            createdAt: new Date().toISOString()
-        });
+        for (const email of COMPLIMENTARY_PREMIUM_EMAILS) {
+            const user = await findSupabaseUserByEmail(email);
+            if (user && (!billingPlanFor(user.plan).premium || user.billingStatus !== "active" || user.paidUntil)) {
+                await updateSupabaseUser(user.id, { plan: "premium", billing_status: "active", paid_until: null });
+            }
+        }
         return;
     }
     const data = readData();
     seedPremiumUserInFile(data);
+    for (const email of COMPLIMENTARY_PREMIUM_EMAILS) {
+        const user = data.users.find((item) => String(item.email || "").toLowerCase() === email);
+        if (user) {
+            user.plan = "premium";
+            user.billingStatus = "active";
+            user.paidUntil = null;
+        }
+    }
     writeData(data);
 }
 
@@ -896,7 +913,7 @@ function availableBillingPlans(currency) {
 
 function isPremiumUser(user) {
     if (!user) return false;
-    if (user.email === PREMIUM_SEED_EMAIL) return true;
+    if (user.email === PREMIUM_SEED_EMAIL || COMPLIMENTARY_PREMIUM_EMAILS.has(String(user.email || "").trim().toLowerCase())) return true;
     if (!billingPlanFor(user.plan).premium) return false;
     if ((user.billingStatus || "none") !== "active") return false;
     if (!user.paidUntil) return true;
@@ -3451,8 +3468,8 @@ async function handleRegister(request, response) {
       passwordSalt: passwordRecord.salt,
       passwordHash: passwordRecord.hash,
       recoverySecretHash,
-      plan: email === PREMIUM_SEED_EMAIL ? "premium" : "free",
-      billingStatus: email === PREMIUM_SEED_EMAIL ? "active" : "none",
+      plan: email === PREMIUM_SEED_EMAIL || COMPLIMENTARY_PREMIUM_EMAILS.has(email) ? "premium" : "free",
+      billingStatus: email === PREMIUM_SEED_EMAIL || COMPLIMENTARY_PREMIUM_EMAILS.has(email) ? "active" : "none",
       paidUntil: null,
       state: normalizeUserState({}),
       createdAt: new Date().toISOString()
@@ -3478,8 +3495,8 @@ async function handleRegister(request, response) {
     passwordSalt: passwordRecord.salt,
     passwordHash: passwordRecord.hash,
     recoverySecretHash,
-    plan: email === PREMIUM_SEED_EMAIL ? "premium" : "free",
-    billingStatus: email === PREMIUM_SEED_EMAIL ? "active" : "none",
+    plan: email === PREMIUM_SEED_EMAIL || COMPLIMENTARY_PREMIUM_EMAILS.has(email) ? "premium" : "free",
+    billingStatus: email === PREMIUM_SEED_EMAIL || COMPLIMENTARY_PREMIUM_EMAILS.has(email) ? "active" : "none",
     paidUntil: null,
     state: normalizeUserState({}),
     createdAt: new Date().toISOString()
