@@ -15,6 +15,7 @@ import { getFavorites, setFavorites } from "./data/account";
 export default function App() {
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
+  const [deviceType, setDeviceType] = useState(detectDeviceType);
   useEffect(() => {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/watch/service-worker.js", { scope: "/watch/" }).catch(() => {});
     const token = readToken();
@@ -24,6 +25,39 @@ export default function App() {
       .catch(() => { localStorage.removeItem("novelapp_token"); })
       .finally(() => setAuthReady(true));
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.device = deviceType;
+    const onResize = () => setDeviceType(detectDeviceType());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [deviceType]);
+
+  useEffect(() => {
+    if (deviceType !== "tv") return undefined;
+    const onRemoteKey = (event) => {
+      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+      const current = document.activeElement?.getBoundingClientRect();
+      const candidates = [...document.querySelectorAll("button:not(:disabled),a[href],[tabindex='0']")]
+        .filter((element) => element.getClientRects().length && element !== document.activeElement);
+      if (!candidates.length) return;
+      const direction = event.key.slice(5).toLowerCase();
+      const ranked = candidates.map((element) => {
+        const rect = element.getBoundingClientRect();
+        const dx = rect.left + rect.width / 2 - (current ? current.left + current.width / 2 : window.innerWidth / 2);
+        const dy = rect.top + rect.height / 2 - (current ? current.top + current.height / 2 : window.innerHeight / 2);
+        const forward = direction === "right" ? dx : direction === "left" ? -dx : direction === "down" ? dy : -dy;
+        const cross = direction === "left" || direction === "right" ? Math.abs(dy) : Math.abs(dx);
+        return { element, forward, score: Math.hypot(dx, dy) + cross * 0.35 };
+      }).filter((item) => item.forward > 0).sort((a, b) => a.score - b.score);
+      if (!ranked.length && !current) candidates[0].focus();
+      else if (ranked.length) ranked[0].element.focus();
+      if (ranked.length || !current) event.preventDefault();
+    };
+    document.addEventListener("keydown", onRemoteKey);
+    return () => document.removeEventListener("keydown", onRemoteKey);
+  }, [deviceType]);
 
   useEffect(() => {
     if (!user) return;
@@ -122,7 +156,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="app-shell">
+      <div className={`app-shell device-${deviceType}`}>
         {/* Header bar */}
         <Header route={route} navigate={navigate} user={user} onSignOut={async () => { const token = readToken(); try { await fetch("/api/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${token}` } }); } finally { saveToken(""); localStorage.removeItem("novelapp_token"); setUser(null); } }} />
 
@@ -174,6 +208,14 @@ export default function App() {
       </div>
     </ErrorBoundary>
   );
+}
+
+function detectDeviceType() {
+  const ua = navigator.userAgent || "";
+  if (/smart-tv|smarttv|hbbtv|tizen|web0s|webos|googletv|android tv|aftb|aftt|roku|bravia|netcast/i.test(ua)) return "tv";
+  const touch = navigator.maxTouchPoints > 0 || window.matchMedia?.("(pointer: coarse)").matches;
+  if (/iphone|ipod|ipad|android.*mobile|windows phone/i.test(ua) || (touch && window.innerWidth < 1024)) return "mobile";
+  return "desktop";
 }
 
 function parseRoute(pathname, extraState = {}) {

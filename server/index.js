@@ -708,6 +708,8 @@ async function createSupabaseSession(userId) {
     const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
     const now = Date.now();
     const expiresAt = new Date(now + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    // Expire the previous device before issuing a replacement session.
+    await supabaseRequest(`novel_sessions?user_id=eq.${encodeURIComponent(userId)}`, { method: "DELETE" });
     await supabaseRequest("novel_sessions", {
         method: "POST",
         body: {
@@ -902,9 +904,8 @@ function isPremiumUser(user) {
 }
 
 function userMaxDevices(user) {
-    if (!user) return BILLING_PLANS.free.maxDevices;
-    if (user.email === PREMIUM_SEED_EMAIL) return null;
-    return billingPlanFor(user.plan).maxDevices;
+    // Every plan permits one active login per account.
+    return 1;
 }
 
 // ── Free-tier episode lock (server-side, mirrors the Android TV app) ────
@@ -973,6 +974,8 @@ function isEpisodicGateKind(kind, detailUrl) {
 // the lock. The absolute position inside the cached chapter timeline is
 // preferred (multi-season shows), falling back to the raw episode number.
 function episodeGateState(user, kind, detailUrl, season, episode) {
+    // Movies are included for free accounts; only episodic series are gated.
+    if (normalizeContentType(kind) === "movies" || /^tmdb:\/\/movies\//i.test(String(detailUrl || "").trim())) return null;
     if (isPremiumUser(user)) return null;
     if (!isEpisodicGateKind(kind, detailUrl)) return null;
     const timeline = chapterTimelineCache.get(normalizeTimelineKey(detailUrl));
@@ -1102,7 +1105,7 @@ function createSession(data, userId) {
     const now = Date.now();
     const expiresAt = now + SESSION_DAYS * 24 * 60 * 60 * 1000;
 
-    data.sessions = data.sessions.filter((session) => session.expiresAt > now);
+    data.sessions = data.sessions.filter((session) => session.expiresAt > now && session.userId !== userId);
     data.sessions.push({
         tokenHash,
         userId,
@@ -1120,19 +1123,13 @@ function countActiveFileSessions(data, userId) {
 }
 
 async function assertCanCreateSession(user) {
-    const limit = userMaxDevices(user);
-    if (limit == null) return;
-    const activeCount = supabaseEnabled() ?
-        await countSupabaseActiveSessions(user.id) :
-        countActiveFileSessions(readData(), user.id);
-    if (activeCount >= limit) {
-        const upgradeHint = limit < 3 ?
-            "Upgrade to the ₦1,000 plan for 3 devices or ₦4,000 for unlimited devices." :
-            "Upgrade to the ₦4,000 unlimited device plan.";
-        const error = new Error(`This account is already signed in on ${activeCount} device(s). ${upgradeHint}`);
-        error.statusCode = 402;
-        throw error;
+    if (supabaseEnabled()) {
+        await supabaseRequest(`novel_sessions?user_id=eq.${encodeURIComponent(user.id)}`, { method: "DELETE" });
+        return;
     }
+    const data = readData();
+    data.sessions = data.sessions.filter((session) => session.userId !== user.id && session.expiresAt > Date.now());
+    writeData(data);
 }
 
 function getBearerToken(request) {
