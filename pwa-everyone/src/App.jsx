@@ -212,7 +212,9 @@ export default function App() {
 
 function detectDeviceType() {
   const ua = navigator.userAgent || "";
-  if (/smart-tv|smarttv|hbbtv|tizen|web0s|webos|googletv|android tv|aftb|aftt|roku|bravia|netcast/i.test(ua)) return "tv";
+  const tvUa = /smart-tv|smarttv|hbbtv|tizen|web0s|webos|googletv|android.*tv|aftb|aftt|roku|bravia|netcast/i.test(ua);
+  const largeAndroidTv = /android/i.test(ua) && window.innerWidth >= 1200 && navigator.maxTouchPoints === 0;
+  if (tvUa || largeAndroidTv) return "tv";
   const touch = navigator.maxTouchPoints > 0 || window.matchMedia?.("(pointer: coarse)").matches;
   if (/iphone|ipod|ipad|android.*mobile|windows phone/i.test(ua) || (touch && window.innerWidth < 1024)) return "mobile";
   return "desktop";
