@@ -2,7 +2,7 @@ services:
   - type: web
     name: novelapp
     runtime: node
-    buildCommand: npm install --omit=dev
+    buildCommand: npm install --omit=dev && npm --prefix pwa-everyone ci && npm --prefix pwa-everyone run build
     startCommand: npm start
     healthCheckPath: /health
     autoDeployTrigger: commit

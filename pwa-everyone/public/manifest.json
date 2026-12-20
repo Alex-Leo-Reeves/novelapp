@@ -1,0 +1,13 @@
+{
+  "name": "Storyhouse — Watch & Read",
+  "short_name": "Storyhouse",
+  "start_url": "/watch/",
+  "scope": "/watch/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "description": "Stories, animation and cinema in one place.",
+  "icons": [
+    { "src": "/watch/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

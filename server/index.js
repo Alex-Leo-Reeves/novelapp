@@ -5530,6 +5530,29 @@ function serveIjStatic(request, response, pathname) {
   fs.createReadStream(resolvedPath).pipe(response);
 }
 
+function serveWatchStatic(request, response, pathname) {
+  const WATCH_DIR = path.join(process.cwd(), "pwa-everyone", "dist");
+  let rel = pathname === "/watch" || pathname === "/watch/" ? "/index.html" : pathname.slice("/watch".length);
+  const safePath = path.normalize(decodeURIComponent(rel)).replace(/^(\.\.(\/|\\|$))+/, "");
+  let filePath = path.join(WATCH_DIR, safePath === "/" ? "/index.html" : safePath);
+  try {
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+      const subIndex = path.join(filePath, "index.html");
+      if (fs.existsSync(subIndex)) filePath = subIndex;
+    }
+  } catch (_) {}
+  let resolvedPath;
+  try { resolvedPath = fs.existsSync(filePath) && fs.statSync(filePath).isFile() ? filePath : path.join(WATCH_DIR, "index.html"); }
+  catch (_) { resolvedPath = path.join(WATCH_DIR, "index.html"); }
+  if (!fs.existsSync(resolvedPath)) return sendError(response, 503, "Watch app is not built yet.");
+  const ext = path.extname(resolvedPath).toLowerCase();
+  const stat = fs.statSync(resolvedPath);
+  const MIME = { ".html": "text/html; charset=utf-8", ".js": "application/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2", ".woff": "font/woff" };
+  response.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "content-length": stat.size, "cache-control": ext === ".html" ? "no-cache" : "public, max-age=86400, immutable", "service-worker-allowed": "/watch/" });
+  if (request.method === "HEAD") { response.end(); return; }
+  fs.createReadStream(resolvedPath).pipe(response);
+}
+
 function serveFaithStatic(request, response, pathname) {
   // Serve the Faith PWA (iPhone) from the separate public/faith folder.
   // SPA fallback: any unknown /faith/* path returns index.html for client routing.
@@ -5742,6 +5765,11 @@ const server = http.createServer((request, response) => {
   // ── IJ PWA (iPhone) — served from the separate pwa-ij folder ──────────
   if (url.pathname === "/ij" || url.pathname === "/ij/" || url.pathname.startsWith("/ij/")) {
     return serveIjStatic(request, response, url.pathname);
+  }
+
+  // Storyhouse PWA — served from /watch with SPA routing.
+  if (url.pathname === "/watch" || url.pathname === "/watch/" || url.pathname.startsWith("/watch/")) {
+    return serveWatchStatic(request, response, url.pathname);
   }
 
   // ── Faith PWA (iPhone) — served from the separate pwa-faith folder ──────────
